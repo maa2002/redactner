@@ -6,7 +6,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, desktop-app]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

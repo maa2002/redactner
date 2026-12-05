@@ -1,0 +1,113 @@
+# Builds the Windows application on a clean machine and, for a version tag, drafts a release with it.
+#
+# Pushing a tag such as v0.2.0 (it must match the version in pyproject.toml) builds RedactNER, tests the
+# packaged program, records how the zip was built in a signed attestation, and attaches the zip and its
+# checksum to a draft release, which is published by hand after a check.
+# Starting the workflow by hand only builds and tests, and keeps the zip with the run for a week.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build for Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      # actions are pinned to exact commits, so a changed tag cannot change what runs here
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+          if ($env:TAG -ne "v$version") { throw "The tag $env:TAG does not match version $version in pyproject.toml." }
+
+      - name: Build, self-test and zip
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Zip
+
+      - name: Window test of the packaged program
+        shell: pwsh
+        run: |
+          $report = Join-Path $PWD "build\window-test.json"
+          $test = Start-Process -FilePath "dist\RedactNER\RedactNER.exe" -PassThru `
+            -ArgumentList "--window-test", "--self-test-output", "`"$report`""
+          $null = $test.Handle  # keeps the exit code readable after the program ends
+          if (-not $test.WaitForExit(600000)) { $test.Kill($true); throw "The window test did not finish in 10 minutes." }
+          Get-Content $report -ErrorAction SilentlyContinue
+          if ($test.ExitCode -ne 0) { throw "The packaged program failed its window test." }
+
+      - name: Log of the packaged program
+        if: always()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:LOCALAPPDATA "RedactNER\logs"
+          foreach ($file in "redactner.log", "crash.log") {
+            $path = Join-Path $logs $file
+            if (Test-Path $path) { "--- $file"; Get-Content $path -Tail 80 }
+          }
+
+      - name: Keep the zip for the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: RedactNER-windows
+          path: |
+            dist/RedactNER-*-windows-x64.zip
+            dist/RedactNER-*-windows-x64.zip.sha256
+            packaging/release-notes.md
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Draft the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write      # create the draft release
+      id-token: write      # sign the attestation
+      attestations: write  # store the attestation with the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: RedactNER-windows
+          path: release
+
+      - name: Check the checksum
+        working-directory: release/dist
+        run: sha256sum -c RedactNER-*-windows-x64.zip.sha256
+
+      - name: Record how the zip was built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/dist/RedactNER-*-windows-x64.zip
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sed "s/<version>/${TAG#v}/g" release/packaging/release-notes.md > notes.md
+          gh release create "$TAG" release/dist/RedactNER-*-windows-x64.zip release/dist/RedactNER-*-windows-x64.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "RedactNER ${TAG#v}" --notes-file notes.md --draft --verify-tag

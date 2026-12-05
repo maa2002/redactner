@@ -211,7 +211,9 @@ The window is drawn by WebView2 on Windows, WebKit on macOS and Qt WebEngine on 
 
 RedactNER can be packaged as an ordinary Windows program: a `RedactNER.exe` with Python, the libraries and the model included, so the person using it installs nothing.
 
-Build it on a 64-bit Windows machine that has [uv](https://docs.astral.sh/uv/):
+A ready-built copy is attached to each [release](https://github.com/maa2002/redactner/releases): download the zip, extract it and open `RedactNER.exe`. Releases are built and tested by GitHub Actions from the tagged code, and `gh attestation verify <zip> --repo maa2002/redactner` confirms where a download came from.
+
+To build it yourself, use a 64-bit Windows machine that has [uv](https://docs.astral.sh/uv/):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Zip
@@ -316,7 +318,7 @@ redactner/
 ├── scripts/                Sample Document Generator and Word Compatibility Check
 ├── samples/                Synthetic Example Documents
 ├── tests/                  Test Suite
-├── .github/workflows/      Tests on Windows, Linux and macOS
+├── .github/workflows/      Tests on Windows, Linux and macOS, and the Release Build
 ├── results/                Evaluation Tables and Figures
 └── docs/images/            Screenshots and Figures Used in This README
 ```

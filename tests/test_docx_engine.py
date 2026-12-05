@@ -19,9 +19,11 @@ from docx.document import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement, parse_xml
 from docx.shared import Twips
+from lxml import etree
 
 from redactner.docx_engine import (
     OBJECT_CHAR,
+    REDACTED_URL,
     W_NS,
     DocxDocument,
     DocxRefused,
@@ -343,8 +345,9 @@ def test_untouched_text_keeps_formatting_and_split_names_are_replaced(samples):
 
     assert report["hyperlinks_unlinked"] == 1
     assert "<w:hyperlink" not in read_part(out, "word/document.xml")
-    rels = read_part(out, "word/_rels/document.xml.rels")
-    assert "https://redacted.invalid/" in rels and "mailto:" not in rels
+    rels = etree.fromstring(read_part(out, "word/_rels/document.xml.rels").encode("utf-8"))
+    external = [rel.get("Target") for rel in rels if rel.get("TargetMode") == "External"]
+    assert external == [REDACTED_URL]  # the e-mail address link now leads nowhere
 
 
 def test_hard_negatives_survive(samples):

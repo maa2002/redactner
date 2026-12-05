@@ -196,7 +196,9 @@ _OLE_MAGIC = b"\xd0\xcf\x11\xe0"
 _DOCTYPE = re.compile(rb"<!DOCTYPE", re.IGNORECASE)
 # The look-behind makes each run of address characters be tried once (not quadratic).
 _EMAIL = re.compile(r"(?<![\w.%+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
-_XML_ILLEGAL = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+# Characters XML 1.0 cannot hold: control characters other than tab, line feed and carriage return,
+# lone surrogates, U+FFFE and U+FFFF.
+_XML_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 _HYPERLINK_FIELD = re.compile(r"\s*HYPERLINK\b", re.IGNORECASE)
 _FIELD_TOKEN = re.compile(r'"[^"]*"?|\\[A-Za-z]\S*|\S+')
 _SWITCHES_WITH_ARGUMENT = frozenset({"\\l", "\\o", "\\t"})  # bookmark, tooltip, frame

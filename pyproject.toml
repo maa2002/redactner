@@ -55,6 +55,11 @@ redactner = "redactner.cli:app"
 # the review window without a console; needs the "desktop" extra, see packaging/ for the Windows build
 redactner-desktop = "redactner.desktop:main"
 
+[project.urls]
+Homepage = "https://github.com/maa2002/redactner"
+Releases = "https://github.com/maa2002/redactner/releases"
+Issues = "https://github.com/maa2002/redactner/issues"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
